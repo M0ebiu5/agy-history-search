@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Smart Ctrl+R for Hyprland:
+# - When agy is the foreground process in the focused terminal (directly or inside herdr),
+#   open agy-history-search in a floating foot window.
+# - Otherwise, pass Ctrl+R through to the active window.
+
+set -u
+
+pass_through() {
+  hyprctl dispatch 'hl.dsp.send_shortcut({ mods = "CTRL", key = "R", window = "activewindow" })' >/dev/null
+  exit 0
+}
+
+is_agy_in_herdr() {
+  local info
+  info=$(env -u HERDR_PANE_ID herdr pane process-info 2>/dev/null) || return 1
+  jq -e '.result.process_info.foreground_processes // [] | any(.name == "agy")' <<<"$info" >/dev/null 2>&1
+}
+
+is_agy_in_window_tree() {
+  local root_pid="$1"
+  local queue=("$root_pid")
+  local pid child comm pgrp tpgid
+
+  while ((${#queue[@]} > 0)); do
+    pid="${queue[0]}"
+    queue=("${queue[@]:1}")
+
+    while read -r child; do
+      [[ -n $child ]] || continue
+      queue+=("$child")
+      comm=$(<"/proc/$child/comm") 2>/dev/null || continue
+      if [[ $comm == "herdr" ]]; then
+        is_agy_in_herdr && return 0
+        return 1
+      fi
+      if [[ $comm == "agy" ]]; then
+        read -r pgrp tpgid < <(awk '{print $5, $8}' "/proc/$child/stat" 2>/dev/null)
+        if [[ -n $pgrp && $pgrp == "$tpgid" ]]; then
+          return 0
+        fi
+      fi
+    done < <(pgrep -P "$pid" 2>/dev/null)
+  done
+  return 1
+}
+
+win=$(hyprctl -j activewindow 2>/dev/null) || pass_through
+class=$(jq -r '.class // ""' <<<"$win")
+pid=$(jq -r '.pid // 0' <<<"$win")
+
+case "$class" in
+  foot|Alacritty|kitty|com.mitchellh.ghostty|ghostty|WezTerm|org.wezfurlong.wezterm)
+    if [[ $pid =~ ^[0-9]+$ && $pid -gt 0 ]] && is_agy_in_window_tree "$pid"; then
+      exec foot --app-id=TUI.float -e /home/m00n/.local/bin/agy-history-search
+    fi
+    ;;
+esac
+
+pass_through

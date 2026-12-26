@@ -20,12 +20,15 @@ Fuzzy-search Antigravity CLI (`agy`) prompt history (`~/.gemini/antigravity-cli/
 
 ```bash
 ln -s "$PWD/agy-history-search" ~/.local/bin/agy-history-search
+ln -s "$PWD/agy-ctrl-r" ~/.local/bin/agy-ctrl-r
 ```
 
-## Hyprland / Omarchy keybinding
+## Hyprland / Omarchy keybindings
 
 In `~/.config/hypr/bindings.lua`:
 
 ```lua
 o.bind("SUPER + SHIFT + R", "agy prompt history search", "foot --app-id=TUI.float -e ~/.local/bin/agy-history-search")
+-- Optional: override Ctrl+R when agy is foreground (passes Ctrl+R through everywhere else)
+o.bind("CTRL + R", "Smart Ctrl+R (agy history search)", "~/.local/bin/agy-ctrl-r")
 ```
